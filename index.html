@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bengali Story Voice Studio</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#101827;color:#f4f6fb;margin:0;padding:20px}
+main{max-width:850px;margin:auto}h1{font-size:1.7rem}textarea{width:100%;min-height:260px;box-sizing:border-box;padding:14px;border-radius:12px;background:#172235;color:white;border:1px solid #43516a;font:16px/1.6 system-ui}
+button,select{padding:11px 14px;border-radius:9px;border:1px solid #53627a;background:#25344b;color:white;font-size:16px}
+button{background:#2563eb;border:0;margin-top:12px}.roles{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}.role{background:#172235;padding:10px;border-radius:10px}.role input{width:100%;margin-top:7px;box-sizing:border-box}
+small{color:#b9c5d8}.progress{margin-top:18px;background:#26354a;border-radius:8px;overflow:hidden;height:12px}.bar{height:100%;width:0;background:#22c55e}
+a{color:#8fc4ff}#msg{margin-top:12px;white-space:pre-wrap}
+</style></head>
+<body><main>
+<h1>বাংলা গল্প → অডিও স্টুডিও</h1>
+<p>গল্প পেস্ট করো। চরিত্রের সংলাপ লিখবে এভাবে: <b>রাহুল: তুমি কোথায় যাচ্ছ?</b> আলাদা বক্তার নাম না থাকলে Narrator ব্যবহার হবে।</p>
+<form id="form">
+<textarea name="story" placeholder="এখানে সম্পূর্ণ বাংলা গল্প পেস্ট করো..." required></textarea>
+<h3>চরিত্রের ভয়েস সেটিং</h3>
+<p><small>প্রতিটি লাইনের আগে থাকা চরিত্রের নাম অনুযায়ী Role বেছে নিতে পারো। নাম না দিলে Narrator হবে।</small></p>
+<div id="roles" class="roles"></div>
+<button type="submit">অডিও তৈরি করো</button>
+</form>
+<div class="progress"><div class="bar" id="bar"></div></div>
+<div id="msg"></div>
+<script>
+const roleNames = ['Narrator','Young Man','Older Man','Woman','Older Woman','Boy','Girl','Comic','Extra'];
+const roles = document.getElementById('roles');
+function addRole(name='') {
+ const wrap=document.createElement('div'); wrap.className='role';
+ const input=document.createElement('input'); input.placeholder='চরিত্রের নাম (যেমন রাহুল)'; input.value=name;
+ const select=document.createElement('select'); select.innerHTML=roleNames.map(x=>`<option>${x}</option>`).join('');
+ wrap.append(input,select); roles.append(wrap);
+}
+addRole(''); addRole(''); addRole('');
+document.getElementById('form').addEventListener('submit', async e=>{
+ e.preventDefault(); const form=new FormData(e.target);
+ document.querySelectorAll('.role').forEach(w=>{
+  const name=w.querySelector('input').value.trim(); if(name) form.append('role_'+name,w.querySelector('select').value);
+ });
+ const msg=document.getElementById('msg'), bar=document.getElementById('bar');
+ msg.textContent='কাজ শুরু হচ্ছে...'; bar.style.width='0%';
+ try{
+  const r=await fetch('/generate',{method:'POST',body:form}); const data=await r.json();
+  if(!r.ok) throw new Error(data.error||'সমস্যা হয়েছে');
+  const id=data.job_id;
+  const timer=setInterval(async()=>{
+   try{
+    const s=await (await fetch('/status/'+id)).json();
+    if(s.total) bar.style.width=Math.round(s.done/s.total*100)+'%';
+    msg.textContent=s.status==='done'?'অডিও তৈরি হয়েছে!':s.status==='error'?'সমস্যা: '+s.error:`অডিও তৈরি হচ্ছে: ${s.done||0}/${s.total||'...'} অংশ`;
+    if(s.status==='done'){clearInterval(timer);msg.innerHTML='অডিও তৈরি হয়েছে! <a href="/download/'+id+'">MP3 ডাউনলোড করো</a>';}
+    if(s.status==='error') clearInterval(timer);
+   }catch(err){clearInterval(timer);msg.textContent='Status check failed: '+err.message;}
+  },2500);
+ }catch(err){msg.textContent=err.message;}
+});
+</script></main></body></html>
